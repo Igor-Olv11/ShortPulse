@@ -1,0 +1,241 @@
+openapi: 3.0.3
+info:
+  title: ShortPulse API — Encurtador de URLs com Analytics
+  version: 1.0.0
+  description: API REST para criação, gestão, redirecionamento (302) e análise de cliques de links curtos.
+servers:
+  - url: http://localhost:3000
+    description: Ambiente local / Docker
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+          format: email
+        criado_em:
+          type: string
+          format: date-time
+    Link:
+      type: object
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        codigo:
+          type: string
+        short_url:
+          type: string
+        url_original:
+          type: string
+        ativo:
+          type: boolean
+        expira_em:
+          type: string
+          format: date-time
+          nullable: true
+        criado_em:
+          type: string
+          format: date-time
+        total_cliques:
+          type: integer
+
+paths:
+  /api/health:
+    get:
+      summary: Healthcheck da API
+      responses:
+        '200':
+          description: Serviço operacional
+
+  /api/auth/register:
+    post:
+      summary: Cadastrar novo usuário
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, senha]
+              properties:
+                email:
+                  type: string
+                senha:
+                  type: string
+                  minLength: 6
+      responses:
+        '201':
+          description: Usuário criado com JWT
+        '409':
+          description: E-mail já cadastrado
+
+  /api/auth/login:
+    post:
+      summary: Autenticar usuário
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, senha]
+              properties:
+                email:
+                  type: string
+                senha:
+                  type: string
+      responses:
+        '200':
+          description: Login realizado com sucesso
+        '401':
+          description: Credenciais inválidas
+
+  /api/auth/me:
+    get:
+      summary: Dados do usuário autenticado
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Dados do usuário
+
+  /api/links:
+    get:
+      summary: Listar links do usuário autenticado
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lista de links com total de cliques
+    post:
+      summary: Criar link curto (com alias e expiração opcionais)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url_original]
+              properties:
+                url_original:
+                  type: string
+                alias:
+                  type: string
+                expira_em:
+                  type: string
+                  format: date-time
+                  nullable: true
+      responses:
+        '201':
+          description: Link criado
+        '400':
+          description: URL inválida / SSRF / alias reservado
+        '409':
+          description: Alias já existente
+
+  /api/links/{id}:
+    patch:
+      summary: Atualizar URL de destino, status ativo ou expiração
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url_original:
+                  type: string
+                ativo:
+                  type: boolean
+                expira_em:
+                  type: string
+                  format: date-time
+                  nullable: true
+      responses:
+        '200':
+          description: Link atualizado
+        '404':
+          description: Link não encontrado
+    delete:
+      summary: Excluir link do usuário
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Link excluído
+
+  /api/links/{id}/stats:
+    get:
+      summary: Métricas de cliques por período, país, dispositivo, navegador e origem
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: from
+          schema:
+            type: string
+            example: '2026-12-01'
+        - in: query
+          name: to
+          schema:
+            type: string
+            example: '2026-12-31'
+      responses:
+        '200':
+          description: Estatísticas detalhadas do link
+
+  /{codigo}:
+    get:
+      summary: Redirecionamento 302 para a URL original com gravação assíncrona de clique
+      parameters:
+        - in: path
+          name: codigo
+          required: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redireciona para a URL original via header Location
+        '404':
+          description: Código não encontrado
+        '410':
+          description: Link desativado ou expirado

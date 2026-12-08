@@ -1,0 +1,39 @@
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  senha_hash VARCHAR(255) NOT NULL,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS links (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  codigo VARCHAR(64) NOT NULL UNIQUE,
+  url_original TEXT NOT NULL,
+  ativo BOOLEAN NOT NULL DEFAULT TRUE,
+  expira_em TIMESTAMPTZ NULL,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_links_user_id ON links(user_id);
+CREATE INDEX IF NOT EXISTS idx_links_codigo ON links(codigo);
+
+CREATE TABLE IF NOT EXISTS clicks (
+  id SERIAL PRIMARY KEY,
+  link_id INTEGER NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+  ocorrido_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ip_hash VARCHAR(64) NOT NULL,
+  pais VARCHAR(64) NOT NULL DEFAULT 'Desconhecido',
+  dispositivo VARCHAR(64) NOT NULL DEFAULT 'Outro',
+  navegador VARCHAR(64) NOT NULL DEFAULT 'Outro',
+  referer VARCHAR(255) NOT NULL DEFAULT 'Direto'
+);
+
+CREATE INDEX IF NOT EXISTS idx_clicks_link_ocorrido ON clicks(link_id, ocorrido_em);
+
+CREATE TABLE IF NOT EXISTS daily_stats (
+  link_id INTEGER NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+  data DATE NOT NULL,
+  cliques INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (link_id, data)
+);
